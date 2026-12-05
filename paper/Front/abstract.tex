@@ -1,0 +1,12 @@
+% !TEX root = ../main.tex
+%----------------------------------------------------------------------------------------
+% ABSTRACT
+%----------------------------------------------------------------------------------------
+\begin{abstract}
+\addchaptertocentry{\abstractname}
+Retail banks estimate probabilities of default (PD) mostly with Weight-of-Evidence (WoE) logistic-regression scorecards, while the academic literature reports that machine-learning (ML) models rank borrowers more accurately. Using the 30,000 credit card clients of \citet{yeh2009}, this study compares a bank-style WoE scorecard with two logistic regressions (one on raw inputs and one regularized on the same 32 features as the ML models), XGBoost and a neural network. All models are tuned on one 50/20/30 split with log loss as the criterion and are judged on discrimination, calibration, explainability, group fairness and illustrative financial consequences.
+
+XGBoost has the highest test AUC (\aucXgb{} versus \aucSc{} for the scorecard; DeLong $p\dlpXgb$), is better on all ten alternative random partitions, and has the calibration slope closest to one. With the information set held constant, a regularized logistic regression (AUC \aucLtwo) stays below the scorecard. The scorecard's pipeline therefore contributes accuracy of its own: binning, the separate treatment of repayment-status codes, and variable selection. XGBoost gains most among heavily delinquent clients with high utilization, among clients with a single delay and low utilization, and among zero-balance accounts, which the scorecard's monotonic binning mis-sizes. The neural network over-predicts PDs on the main split, but its bias changes sign across partitions and a simple recalibration removes it. Neither ML model widens the small gender gaps in approval and error rates.
+
+In money terms the differences are modest. In an explicitly illustrative calculation, XGBoost changes expected loss by \elDiffXgbSc, IRB capital by \capDiffXgbSc{} and the cost of a 5:1 cost-weighted decision rule by \costDiffXgbSc, whereas plausible LGD and CCF assumptions move expected loss by a factor of \elSensFactor. The evidence supports gradient boosting as a challenger model and as a source of new scorecard characteristics rather than as a replacement chosen on accuracy alone.
+\end{abstract}

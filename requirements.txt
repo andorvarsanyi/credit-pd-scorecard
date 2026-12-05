@@ -1,0 +1,17 @@
+# Tested with Python 3.13
+numpy==2.5.3
+pandas==3.0.5
+scipy==1.18.1
+scikit-learn==1.9.1
+statsmodels==0.15.0
+xgboost==3.4.1
+matplotlib==3.11.2
+
+# Notebook and tests
+jupyterlab==4.6.7
+ipykernel==7.4.0
+nbconvert==7.17.2
+pytest==9.1.1
+
+# Only needed to re-download the original .xls file from UCI (scripts/download_data.py)
+xlrd==2.0.2

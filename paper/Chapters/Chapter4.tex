@@ -1,0 +1,75 @@
+% !TEX root = ../main.tex
+\chapter{Methodology}\label{ch:method}
+
+\section{Notation, sample split and workflow}
+
+Let $\mathcal{D}=\{(\bm{x}_i,y_i)\}_{i=1}^{N}$ with characteristics $\bm{x}_i$ and $y_i\in\{0,1\}$. Each model produces $\hat p_i=\widehat{\Pr}(y_i=1\mid\bm{x}_i)$. The data are split once, stratified by $y$, into training (50\%, $N_{tr}=14{,}999$), validation (20\%, $N_{va}=6{,}001$) and test (30\%, $N_{te}=9{,}000$) samples. Models are estimated on the training sample, hyperparameters are chosen on the validation sample, and the test sample is used once, for the final comparison. The selection criterion is the validation log loss
+\begin{equation}
+\mathcal{L}=-\frac{1}{N}\sum_{i=1}^{N}\big[y_i\ln\hat p_i+(1-y_i)\ln(1-\hat p_i)\big],
+\end{equation}
+a strictly proper scoring rule that rewards calibration as well as ranking; the AUC ignores calibration altogether. The natural class ratio is kept, because resampling or class weights would shift the PDs away from the population default rate.
+
+\section{Features and information sets}
+
+Ten behavioral features, of the kind used in behavior scorecards, summarize the six months. Utilization is the bill divided by the limit (negative for credit balances), taken for September, as the six-month average and as the six-month maximum. The payment ratio relates the payment in month $m$ to the bill of the previous month, $\texttt{PAY\_AMT}_m/\texttt{BILL\_AMT}_{m+1}$ for $m=1,\dots,5$ (there is no bill before April). It is capped at one and set to one when the previous bill was zero or negative, and it enters as the September value and as the average of the five pairs. The delinquency features are the number of months with a delay (status of 1 or more), the worst status, and the number of months paid duly (status $-1$). The balance trend is $(\texttt{BILL\_AMT1}-\texttt{BILL\_AMT6})/\texttt{LIMIT\_BAL}$, positive when the balance rose between April and September. The last feature is the average payment relative to the limit. All features use only information available in September 2005.
+
+Gender is not used as an input. This is a modeling and fairness policy, in line with the principle of equal treatment of men and women in access to financial services \citep{eu2004gender}; whether and how gender may be used in a particular credit context is a legal question this study does not settle. Its exclusion is evaluated in Section~\ref{sec:fair}.
+
+The scorecard, the regularized logit, XGBoost and the neural network all draw on the same $p=32$ candidates (22 raw inputs and 10 engineered features), each with the encoding appropriate to the model. The scorecard uses WoE bins. The regularized logit and the network use a signed-log transformation $\operatorname{sign}(x)\ln(1+|x|)$ and standardization of the 30 numeric features, plus full one-hot encoding of education (4 levels) and marital status (3 levels), giving 37 inputs. XGBoost uses the 30 numeric features untransformed plus the same 7 one-hot columns, also 37 inputs. The raw-input logit receives only the 22 raw inputs, as in \citet{yeh2009}; it is a literature benchmark, not a like-for-like comparison.
+
+\section{Model 1: WoE logistic-regression scorecard}
+
+\paragraph{Coarse classing.} Continuous characteristics are first cut into 20 quantile groups. Neighboring groups are then merged in three steps: (i) the pool-adjacent-violators algorithm merges neighbors until the default rate is monotonic in the characteristic; (ii) any group with less than 5\% of clients is merged into the neighbor whose default rate is closest; (iii) while there are more than $B$ groups, the adjacent pair with the most similar default rates is merged. Repayment statuses and counts are treated as ordered categories without a monotonicity constraint, so each status code can keep its own bin. Education and marital status are nominal and are ordered by default rate before steps (ii) and (iii).
+
+\paragraph{WoE and IV.} For bin $b$ of characteristic $j$ with $g_{jb}$ non-defaulters and $d_{jb}$ defaulters out of totals $G$ and $D$,
+\begin{equation}
+\mathrm{WoE}_{jb}=\ln\!\left(\frac{g_{jb}/G}{d_{jb}/D}\right),\qquad
+\mathrm{IV}_{j}=\sum_{b}\left(\frac{g_{jb}}{G}-\frac{d_{jb}}{D}\right)\mathrm{WoE}_{jb},
+\end{equation}
+with half a client added to each count. The transform replaces $x_{ij}$ by $w_{ij}=\mathrm{WoE}_{j,b(x_{ij})}$.
+
+\paragraph{Selection and model.} Characteristics with $\mathrm{IV}<0.02$ are dropped. Going from the highest IV down, a characteristic is dropped if its WoE correlates with an already selected one by more than $\rho_{\max}$. The remaining candidates enter a forward selection by BIC. Finally, the model is re-estimated iteratively: in each round, among the characteristics with a positive coefficient or $p>0.05$, the one with the largest $p$-value is removed, until none is left. The model is
+\begin{equation}
+\ln\frac{\hat p_i}{1-\hat p_i}=\beta_0+\sum_{j=1}^{k}\beta_j\,w_{ij},\qquad \bm{\beta}\in\mathbb{R}^{k+1},\ \beta_j<0,
+\end{equation}
+estimated by maximum likelihood. Because the variables are selected with the same data, the reported standard errors and $p$-values are conditional on the selection and overstate precision; selection stability is therefore examined across partitions (Section~\ref{sec:robust}). The settings $\rho_{\max}\in\{0.6,0.7,0.8,0.9\}$ and $B\in\{4,6,8\}$ are tuned on validation log loss.
+
+\paragraph{Scaling.} 600 points correspond to good:bad odds of 50:1, and 20 points double the odds: $\text{score}=\text{offset}+\text{factor}\cdot\ln(\text{odds}_{\text{good}})$ with $\text{factor}=20/\ln2=28.85$ and $\text{offset}=487.12$. Characteristic $j$ in bin $b$ earns $-\text{factor}\cdot\beta_j\mathrm{WoE}_{jb}+(\text{offset}-\text{factor}\cdot\beta_0)/k$ points, rounded.
+
+\section{Models 2a and 2b: logistic regressions}
+
+Model 2a reproduces the setup of \citet{yeh2009}: an unpenalized logit on the 22 standardized raw inputs ($\bm{\beta}\in\mathbb{R}^{26}$). Model 2b holds the information set constant: a logit on the same 32 features as the ML models with an L2 penalty, minimizing $\mathcal{L}+\frac{1}{2CN}\lVert\bm{\beta}\rVert^2$, where $C$ is chosen on validation log loss among ten values from $10^{-3}$ to $10^{2}$.
+
+\section{Model 3: XGBoost}
+
+Gradient boosting \citep{friedman2001} builds $F_M(\bm{x})=F_0+\sum_{m=1}^{M}\eta f_m(\bm{x})$ on the log-odds scale. XGBoost \citep{chen2016} fits each regression tree $f_m$ with a second-order approximation of the log loss, using both its gradient and its Hessian, and adds the penalty $\sum_m(\gamma T_m+\frac{\lambda}{2}\lVert\bm{\omega}_m\rVert^2)$ on the number of leaves and the leaf weights. Forty configurations of depth, learning rate, minimum child weight, row and column subsampling, $\lambda$ and $\gamma$ are drawn at random. For each, the number of trees (at most 3,000) is set by early stopping on validation log loss with a patience of 100 trees. An integer-coded variant of the nominal variables is reported as a sensitivity check.
+
+\section{Model 4: neural network}
+
+A multilayer perceptron with ReLU hidden layers and a sigmoid output,
+\begin{equation}
+\bm{h}_l=\max(\bm{0},\bm{W}_l\bm{h}_{l-1}+\bm{b}_l),\qquad \hat p=\sigma(\bm{w}_L^{\top}\bm{h}_{L-1}+b_L),
+\end{equation}
+minimizes log loss plus $\frac{\alpha}{2}\sum_l\lVert\bm{W}_l\rVert_F^2$ with Adam. Forty combinations of architecture, $\alpha$, learning rate and batch size are drawn at random, the same budget as for XGBoost, and chosen on validation log loss. With the selected architecture \nnLayers, $\bm{W}_1\in\mathbb{R}^{64\times37}$, $\bm{W}_2\in\mathbb{R}^{32\times64}$ and $\bm{w}_3\in\mathbb{R}^{32}$.
+
+\paragraph{Training asymmetry.} The two ML models stop training differently. XGBoost trains on the whole training sample and stops early on the validation sample. The network uses scikit-learn's internal early stopping: it holds out 10\% of the training sample (about 1,500 clients) to decide when to stop (15 epochs without improvement), so it effectively trains on about 13,500 clients and is not refitted on the full sample. This slightly favors XGBoost; the effect is small next to the observed AUC gap, but it is a caveat for the comparison between the two ML models.
+
+\section{Evaluation}
+
+\paragraph{Discrimination.} AUC; Gini coefficient or accuracy ratio $\mathrm{AR}=2\,\mathrm{AUC}-1$ \citep{engelmann2003}, which equals the ``area ratio'' of \citet{yeh2009}; the Kolmogorov--Smirnov statistic; and average precision. AUC differences are tested with the DeLong test \citep{delong1988}, and paired bootstrap intervals (1,000 resamples of the test sample) are reported for each AUC and for each \emph{difference} to the scorecard.
+
+\paragraph{Calibration.} The Brier score with the decomposition $\text{Brier}\approx\text{reliability}-\text{resolution}+\text{uncertainty}$ on PD deciles \citep{murphy1973}; the expected calibration error; the Hosmer--Lemeshow test \citep{hosmer1980}; and logistic recalibration $\text{logit}\Pr(y=1)=a+b\cdot\text{logit}(\hat p)$ \citep{cox1958}. The slope $b$ should be 1 ($b<1$: PDs too extreme). Calibration-in-the-large (CITL) is the intercept with $b$ fixed at 1 and should be 0 ($>0$: PDs too low on average). Intervals come from 500 bootstrap resamples. The SSM of \citet{yeh2009} is replicated for comparability: clients are sorted by $\hat p$, the ``real'' PD of client $i$ is the default rate of its $2n+1$ neighbors ($n=50$), and $P_i=A+B\hat p_i$ is fitted by OLS. Because neighboring windows share 100 of 101 clients, the smoothed values are strongly autocorrelated and the SSM $R^2$ is inflated relative to an independent test, so it is not used as primary evidence. As a sensitivity check, the network's PDs are also recalibrated with a logistic recalibration fitted on the validation sample (Platt scaling), and the recalibrated PDs are carried through the financial and fairness analyses.
+
+\paragraph{Fairness.} For men and women separately: the approval rate, the share of non-defaulters declined (false positive rate, FPR), the share of defaulters declined (true positive rate, TPR), the default rate among approved clients, and mean PD against the observed default rate \citep{hardt2016,kleinberg2017}. The decision rule is the cost-optimal cut-off for a 5:1 cost ratio (see below). Because that cut-off implies a different overall approval rate for each model, the gaps are also computed at a matched approval rate of 50\% for every model.
+
+\paragraph{Illustrative financial analysis.} PDs are mapped to an eight-grade master scale (upper bounds 3, 6, 10, 15, 25, 40, 60 and 100\%), and each grade is back-tested with the one-sided Jeffreys test \citep{ecb2019}. Exposure at default is $\mathrm{EAD}_i=B_i^{+}+\mathrm{CCF}\cdot(L_i-B_i^{+})^{+}$, with $B_i^+$ the positive part of the September balance, $L_i$ the limit and $\mathrm{CCF}=50\%$. Expected loss is $\mathrm{EL}_i=\hat p_i\cdot\mathrm{LGD}\cdot\mathrm{EAD}_i$ with $\mathrm{LGD}=75\%$, above the 50\% A-IRB LGD floor for unsecured qualifying revolving retail exposures (QRRE) \citep{bcbs2023cre32}. The QRRE capital requirement per unit of EAD is \citep{bcbs2005,bcbs2006}
+\begin{equation}
+K_i=\mathrm{LGD}\left[\Phi\!\left(\frac{\Phi^{-1}(\hat p_i)+\sqrt{R}\,\Phi^{-1}(0.999)}{\sqrt{1-R}}\right)-\hat p_i\right],\qquad R=0.04,
+\end{equation}
+with $\mathrm{RWA}_i=12.5K_i\mathrm{EAD}_i$ and PDs floored at 0.10\%, the floor for QRRE revolvers \citep{bcbs2023cre32}. Exposure-weighted calibration compares the EAD-weighted mean PD with the EAD-weighted default rate by EAD quintile. \textbf{These are not regulatory estimates}: the target is a one-month payment default rather than a one-year PD under the regulatory default definition, LGD and CCF are assumed, and the data cannot show that the portfolio meets the QRRE eligibility criteria or the IRB minimum requirements. For IFRS~9, the 30 and 90 days-past-due rebuttable presumptions are applied to the September status as an \emph{illustration} of staging; a real staging model would compare current with origination risk.
+
+\paragraph{Cost-sensitive decisions.} With the rule ``decline if $\hat p_i>\tau$'' and a cost ratio $c$ between accepting a defaulter and declining a good client, the expected cost per client is $\frac{1}{N}[c\cdot\mathrm{FN}(\tau)+\mathrm{FP}(\tau)]$. For each model and $c\in\{1,\dots,10\}$, $\tau$ is chosen on the validation sample and the cost is measured on the test sample. The validation sample is thus used a third time (after early stopping and model selection), which adds some selection optimism, most for XGBoost, whose tree count and configuration were both chosen on it.
+
+\paragraph{Stability.} The population stability index compares a reference distribution of scores (training sample) with a new one (test sample) over ten bins defined by the reference deciles, $\mathrm{PSI}=\sum_{i=1}^{10}(a_i-e_i)\ln(a_i/e_i)$, where $e_i$ and $a_i$ are the shares of each sample in bin $i$. Values below 0.1 are usually read as stable.
+
+\paragraph{Robustness.} The pipeline is repeated on ten alternative random 50/20/30 partitions. On each, the scorecard is rebuilt from scratch (binning, selection and estimation) with the settings $\rho_{\max}=\scMaxCorr$ and $B=\scMaxBins$ held fixed. The two logits, XGBoost (with its \xgbTrees{} trees, without early stopping) and the network are re-estimated with the hyperparameters selected on the main split. The partitions overlap, so the ten results are correlated and are not independent replications. Moreover, about 70\% of each alternative test sample was part of the training or validation data of the main split, on which the hyperparameters were chosen, which slightly favors the tuned models.

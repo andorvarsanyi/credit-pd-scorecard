@@ -1,0 +1,22 @@
+% !TEX root = ../main.tex
+\chapter{Literature Review}\label{ch:lit}
+
+\section{Scorecards and benchmark studies}
+
+Credit scoring has long relied on statistical classification, mostly logistic regression on binned characteristics \citep{hand1997,thomas2000}. \citet{siddiqi2017} documents the industry workflow of coarse classing, WoE transformation and points scaling that is used here. Comparative studies have repeatedly asked whether more flexible learners do better. \citet{baesens2003} benchmarked many classifiers on several credit data sets and found that many performed similarly, with simple logistic and discriminant models remaining competitive. The update by \citet{lessmann2015}, covering 41 classifiers, found that several ensemble methods significantly outperform logistic regression. \citet{gunnarsson2021} report that gradient-boosted trees performed best on their credit data sets and that deep architectures did not beat them. This is evidence from specific data sets, not a universal ranking. \citet{khandani2010} show that ML forecasts of consumer delinquency built on transaction and bureau data could have generated substantial savings for a bank. Hybrid approaches try to combine both worlds: \citet{dumitrescu2022} add tree-derived threshold effects to a penalized logistic regression to approach ML accuracy while keeping a logistic structure.
+
+\section{Calibration and validation}
+
+Basel and IFRS~9 use the \emph{level} of the PD, so calibration matters as much as ranking \citep{eba2017}. Proper scoring rules such as the Brier score \citep{brier1950} and log loss reward both. The Brier score can be decomposed into reliability, resolution and uncertainty \citep{murphy1973}, and logistic recalibration yields a calibration intercept and slope \citep{cox1958}. Boosted models trained on exponential loss are known to produce distorted probabilities unless they are recalibrated \citep{niculescu2005}. For PD models specifically, \citet{castermans2010} give a framework for back-testing and benchmarking; \citet{engelmann2003} relate the accuracy ratio to the AUC; and grade-level tests such as the Jeffreys test are used in supervisory validation \citep{ecb2019}. \citet{yeh2009} propose the Sorting Smoothing Method (SSM) to estimate ``real'' PDs from binary outcomes and found that only a neural network passed their calibration test.
+
+\section{Explainability}
+
+Post-hoc methods such as SHAP \citep{lundberg2017}, computed exactly for tree ensembles by TreeSHAP \citep{lundberg2020}, are widely proposed for credit models \citep{bussmann2021}. Their attributions are, however, sensitive to dependence between features: with correlated inputs, the standard implementations can spread or shift credit between features in ways that are hard to interpret \citep{aas2021}. In the EU, creditworthiness assessment of natural persons is listed as a high-risk use in Annex~III of the AI Act \citep{euaiact2024}. After the Digital Omnibus on AI, the obligations for Annex~III systems apply from 2 December 2027 \citep{euomnibus2026}. The Act requires, among other things, transparency, documentation and human oversight; it does not prescribe a particular explanation technique such as SHAP.
+
+\section{Fairness}
+
+\citet{fuster2022} show for the US mortgage market that more flexible models raise accuracy but distribute the benefits unequally across groups. Their findings concern a different market and should not be transferred directly to other settings. Group fairness criteria include demographic parity (equal approval rates), equalized odds and equal opportunity (equal error rates; \citealp{hardt2016}), predictive parity and calibration within groups. When base rates differ between groups, these criteria cannot all hold at once \citep{kleinberg2017}, so a fairness analysis describes trade-offs rather than certifying a model as fair.
+
+\section{Economic value}
+
+The value of a better model depends on how its scores are used. \citet{stein2005} and \citet{bloechlinger2006} link ROC analysis to loan pricing and profits and show that gains in discriminatory power can have economic value. \citet{verbraken2014} propose profit-based measures for credit scoring.

@@ -1,0 +1,256 @@
+% !TEX root = ../main.tex
+\chapter{Results}\label{ch:results}
+
+\section{The scorecard and model tuning}
+
+Repayment behavior dominates the information values (Figure~\ref{fig:iv}). The delinquency count and the September status have IVs of 0.89 and 0.86, while the bill amounts, age and marital status fall below 0.02. The validation grid selects $\rho_{\max}=\scMaxCorr$ and $B=\scMaxBins$ (validation log loss \scValLoss). Lower thresholds remove the September status because its WoE correlates with the delinquency count, which raises the validation log loss to at least \scValLossLowCorr. The final scorecard has \scNvars{} characteristics (Table~\ref{tab:coef}), all with negative coefficients, and the largest variance inflation factor is \scMaxVif. Test-sample scores range from \scoreMin{} to \scoreMax{} points, and observed default rates by score band follow the PD implied by the scaling closely (Figure~\ref{fig:score} in the appendix). The full points table is Table~\ref{tab:points}.
+
+The regularized logit selects $C=\logitC$ (validation log loss \ltwoValLoss). The best XGBoost configuration has depth \xgbDepth, learning rate \xgbEta, minimum child weight \xgbMcw, row and column subsampling of \xgbSub{} and \xgbCol, $\lambda=\xgbLambda$, $\gamma=\xgbGamma$ and \xgbTrees{} trees (validation log loss \xgbValLoss); the ten best of 40 configurations lie within \xgbTopTenSpread{} of each other. Its training AUC (\auctrainXgb) exceeds its validation AUC (\aucvalXgb), but early stopping prevents the validation loss from rising. The neural network uses layers \nnLayers, $\alpha=\nnAlpha$, learning rate \nnLr{} and batch size \nnBatch{} (validation log loss \nnValLoss). One-hot and integer coding of the nominal variables give practically identical XGBoost test AUCs (\encOneHot{} and \encInt).
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.72\textwidth]{fig08_information_value}
+\caption[Information value of the candidates]{Information value of the 32 candidates on the training sample and the outcome of the selection.}\label{fig:iv}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\small
+\caption[Scorecard coefficients]{WoE scorecard: maximum-likelihood estimates on the training sample ($N_{tr}=14{,}999$). Standard errors are conditional on the data-driven selection.}\label{tab:coef}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lrrrrl}
+\toprule
+Characteristic & $\hat\beta_j$ & Std.\ err. & $z$ & IV & Content \\
+\midrule
+\input{coef_table.tex}\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig09_woe_bins}
+\caption[Coarse classes of the scorecard characteristics]{Coarse classes of the scorecard characteristics: default rate per bin (bars) and WoE (labels).}\label{fig:woe}
+\end{figure}
+
+\section{Discrimination (H1)}
+
+XGBoost has the highest test AUC (\aucXgb), followed by the neural network (\aucNn), the scorecard (\aucSc), the regularized logit on all 32 features (\aucLtwo) and the raw logit (\aucRaw) (Table~\ref{tab:perf}, Figures~\ref{fig:roc} and~\ref{fig:boot}). Relative to the scorecard, the paired DeLong differences are \dlXgb{} ($p\dlpXgb$) for XGBoost, \dlNn{} ($p=\dlpNn$) for the network, \dlLtwo{} ($p\dlpLtwo$) for the regularized logit and \dlRaw{} ($p\dlpRaw$) for the raw logit.
+
+The paired differences can be read as a sequence of pipeline changes, but each step changes more than one thing. From the raw logit to the regularized logit (+\decRawLtwo), the model gains the ten engineered features, the signed-log transformation of skewed amounts and an L2 penalty. From the regularized logit to the scorecard (+\decLtwoSc), it gains WoE binning, including separate bins for the non-delinquent status codes $-2$, $-1$ and $0$ (Chapter~\ref{ch:data}), together with variable selection, and it loses the penalty. From the scorecard to XGBoost (+\decScXgb), the additive structure is replaced by tree ensembles. The like-for-like comparison is therefore not an artifact of information. Holding the candidate features constant, both the scorecard's pipeline and gradient boosting add accuracy over a linear logit, and the step from the scorecard to XGBoost is about as large as the step from the raw logit to the scorecard (+\decRawSc). In accuracy-ratio terms the models reach 0.47 to 0.56, comparable to the validation area ratios of 0.43 to 0.54 reported by \citet{yeh2009}.
+
+\begin{table}[!htbp]
+\centering\small
+\footnotesize
+\begin{threeparttable}
+\caption[Out-of-sample performance]{Out-of-sample performance on the test sample ($N_{te}=9{,}000$; 1,991 defaults).}\label{tab:perf}
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{lcccccccc}
+\toprule
+ & AUC & 95\% CI & Gini/AR & KS & AP & Brier & Log loss & ECE \\
+\midrule
+WoE scorecard & \aucSc & \aucciSc & \giniSc & \ksSc & \apSc & \brierSc & \loglossSc & \eceSc \\
+Logit (raw, 22) & \aucRaw & \aucciRaw & \giniRaw & \ksRaw & \apRaw & \brierRaw & \loglossRaw & \eceRaw \\
+Logit L2 (32) & \aucLtwo & \aucciLtwo & \giniLtwo & \ksLtwo & \apLtwo & \brierLtwo & \loglossLtwo & \eceLtwo \\
+XGBoost & \textbf{\aucXgb} & \aucciXgb & \textbf{\giniXgb} & \textbf{\ksXgb} & \textbf{\apXgb} & \textbf{\brierXgb} & \textbf{\loglossXgb} & \textbf{\eceXgb} \\
+Neural network & \aucNn & \aucciNn & \giniNn & \ksNn & \apNn & \brierNn & \loglossNn & \eceNn \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}\footnotesize
+\item AP = average precision; ECE = expected calibration error over PD deciles. Intervals from 1,000 paired bootstrap resamples. Best value in bold.
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig14_roc_cap}
+\caption[ROC curves and cumulative accuracy profiles]{ROC curves (left) and cumulative accuracy profiles (right) on the test sample.}\label{fig:roc}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{fig16_bootstrap_auc_diff}
+\caption[Bootstrap AUC differences]{Paired bootstrap distribution of the AUC difference to the WoE scorecard, with 95\% intervals.}\label{fig:boot}
+\end{figure}
+
+\section{Calibration (H2)}
+
+On the test sample, all models reproduce the 22.1\% portfolio default rate closely on average except the neural network (mean PD \meanpdNn). Table~\ref{tab:cal} and Figure~\ref{fig:calslope} give the calibration diagnostics. XGBoost has the smallest Brier reliability term and a calibration slope of \slopeXgb{} \slopeciXgb, the only slope whose interval includes one among the three best-discriminating models. The scorecard's slope of \slopeSc{} \slopeciSc{} points to PDs that are slightly too extreme on this split, while its calibration-in-the-large is close to zero. The network's CITL of \citlNn{} \citlciNn{} shows PDs that are too high on average, and its slope of \slopeNn{} shows PDs that are too spread out. The Hosmer--Lemeshow test rejects calibration at 5\% for every model (XGBoost: $\chi^2_8=\hlXgb$, $p=\hlpXgb$; scorecard: $p=\hlpSc$). With 9,000 observations it detects deviations that are economically small, such as an ECE of 1.0 to 1.4\%.
+
+Two qualifications follow from the robustness analysis (Section~\ref{sec:robust}). Averaged over ten alternative partitions, the scorecard's slope is \robSlopeSc{} (standard deviation \robSlopeSdSc), so its ``too extreme'' PDs are specific to the main split. The network's calibration is unstable: its CITL averages \robCitlNn{} with a standard deviation of \robCitlSdNn, so the sign of its bias changes from partition to partition. A logistic recalibration fitted on the validation sample brings the network's mean PD to \nnRecalMeanPd{} (CITL \nnRecalCitl, slope \nnRecalSlope) without changing its ranking. Its miscalibration is therefore a missing post-processing step, not a property of the model family.
+
+H2 is supported on the main split. The network discriminates better than the scorecard but is clearly worse calibrated there, while XGBoost happens to be best on both.
+
+\begin{table}[!htbp]
+\centering\small
+\caption[Calibration diagnostics]{Calibration on the test sample: logistic recalibration with 95\% bootstrap intervals, Brier decomposition and SSM $R^2$.}\label{tab:cal}
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lccccccc}
+\toprule
+ & CITL & 95\% CI & Slope & 95\% CI & Reliab.\,$\times10^3$ & Resolution & SSM $R^2$ \\
+\midrule
+WoE scorecard & \citlSc & \citlciSc & \slopeSc & \slopeciSc & \relSc & \resSc & \ssmrSc \\
+Logit (raw, 22) & \citlRaw & \citlciRaw & \slopeRaw & \slopeciRaw & \relRaw & \resRaw & \ssmrRaw \\
+Logit L2 (32) & \citlLtwo & \citlciLtwo & \slopeLtwo & \slopeciLtwo & \relLtwo & \resLtwo & \ssmrLtwo \\
+XGBoost & \citlXgb & \citlciXgb & \slopeXgb & \slopeciXgb & \relXgb & \resXgb & \ssmrXgb \\
+Neural network & \citlNn & \citlciNn & \slopeNn & \slopeciNn & \relNn & \resNn & \ssmrNn \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig32_calibration_slope}
+\caption[Calibration intercept and slope]{Calibration-in-the-large and calibration slope with 95\% bootstrap intervals, and the reliability component of the Brier score.}\label{fig:calslope}
+\end{figure}
+
+\paragraph{The Sorting Smoothing Method.} In \citet{yeh2009}, the neural network ($R^2=0.965$, $A=0.0145$, $B=0.998$) clearly outperformed the logistic regression ($R^2=0.794$, $B=1.233$). Here every model reaches $R^2\ge\ssmrRaw$ (Figure~\ref{fig:ssm} in the appendix), with slopes from \ssmbNn{} (network) to \ssmbRaw{} (raw logit) and intercepts within $\pm0.012$ of zero. Read together with Table~\ref{tab:cal}, this suggests that the original conclusion depended on weakly specified competitor models. Because of the overlapping windows, however, the SSM is weak evidence on its own, and the conclusion here rests on the recalibration and decomposition results.
+
+\paragraph{Rating grades.} Observed default rates rise monotonically across grades for both the scorecard and XGBoost (Figure~\ref{fig:grades}). The Jeffreys test flags at most one grade per model at 5\%, which is within what chance alone produces when seven or eight grades are tested.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig24_grade_backtest}
+\caption[Master-scale back-test]{Master-scale back-test: mean predicted PD per grade (bars) and observed default rate with 95\% Jeffreys interval.}\label{fig:grades}
+\end{figure}
+
+\section{Explainability and where XGBoost gains (H4a)}
+
+The scorecard explains itself: a decision is a sum of points, and the largest point shortfalls are the reasons. For XGBoost, exact TreeSHAP values decompose each prediction on the log-odds scale. Both models rely mainly on delinquency history (Figure~\ref{fig:shap} in the appendix). Repayment status accounts for \themeRepSc{} of the scorecard's score variation and \themeRepXgb{} of XGBoost's mean absolute SHAP value, while XGBoost puts more weight on balances and utilization (\themeBalXgb{} against \themeBalSc). The two models' client-level PDs correlate at \pdCorr, and \gradeAdj{} of clients receive the same or an adjacent grade (\gradeSame{} exactly the same).
+
+Figure~\ref{fig:where} shows where the difference comes from. Across delinquency $\times$ utilization segments, the mean absolute gap between predicted and observed default rates is \segGapSc{}\,pp for the scorecard and \segGapXgb{}\,pp for XGBoost. A segment's share of XGBoost's total log-loss advantage mixes its size with its per-client gain, so both are reported. The largest share (\segLowShare) comes from the large segment of clients with no delays and 0--20\% utilization (\segLowClientShare{} of clients), but its per-client gain is only \segLowIdx{} times the average. The gains are concentrated per client in three small segments:
+\begin{itemize}
+\item zero-balance accounts without delays (\segZeroN{} clients, \segZeroIdx{} times the average gain), where the scorecard under-predicts by \segZeroGapSc{}\,pp against \segZeroGapXgb{}\,pp for XGBoost;
+\item clients with four to six delays and utilization of 80\% or more (\segHighN{} clients, \segHighIdx{} times, \segHighShare{} of the total gain), where the scorecard over-predicts by \segHighGapSc{}\,pp against \segHighGapXgb{}\,pp;
+\item clients with a single delay and 0--20\% utilization (\segOneDelN{} clients, \segOneDelIdx{} times).
+\end{itemize}
+The second segment is the interaction found in the exploratory analysis (Figure~\ref{fig:inter}). The first is partly a consequence of the scorecard's monotonic binning, which places zero-balance accounts in the same bin as low-utilization accounts although they default more often. A scorecard with an added zero-balance indicator does not solve this: the indicator \zbSelected{} selected by the BIC procedure, the test AUC stays at \zbAuc, and the under-prediction for this group remains (\zbGap\,pp). Capturing it would require an explicit special bin or an interaction characteristic.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig33_where_xgb_wins}
+\caption[Where XGBoost outperforms the scorecard]{Where does XGBoost outperform the scorecard? Calibration gap per segment for each model, and each segment's log-loss gain per client relative to the average client, with its share of the total gain (test sample).}\label{fig:where}
+\end{figure}
+
+Explanations of individual decisions differ in quality. For the high-risk client in Figure~\ref{fig:reason}, both models put delinquency history first (six months with a delay and a worst status of five months). SHAP, however, gives the client's September status of ``one month late'' a \emph{negative} contribution: given a worst status of five months, a one-month delay is relatively good news inside the tree model. With correlated inputs, the way SHAP allocates credit between features depends on the model's internal choices \citep{aas2021}. The attribution is internally consistent, but it would be hard to give to a customer as a reason. The scorecard avoids this by design, through the correlation filter and the sign constraint. H4a is supported.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig22_reason_codes}
+\caption[Explaining one decision]{One decision explained: point shortfalls on the scorecard (left) and SHAP contributions in XGBoost (right).}\label{fig:reason}
+\end{figure}
+
+\section{Group fairness (H4b)}\label{sec:fair}
+
+Gender's IV is \sexIv, below the 0.02 threshold, so the scorecard workflow would not select it even if allowed, and adding it to XGBoost changes the test AUC by \sexAucXgb. Excluding gender does not, however, make outcomes identical across groups (Figure~\ref{fig:fair}). Women default less often (\drFemale{} against \drMale{} on the test sample). At the cost-optimal cut-off for a 5:1 cost ratio, every model approves women more often (scorecard \fairApprSc, XGBoost \fairApprXgb{} relative to men) and wrongly declines fewer good female clients (FPR \fairFprSc{} and \fairFprXgb). Women who are approved also default less (\fairPpvSc{} and \fairPpvXgb), so predictive parity does not hold. Calibration within groups shows why. Without gender, the scorecard and XGBoost are slightly conservative for women (mean PD \fairCalFSc{} and \fairCalFXgb{} relative to the observed rate) and slightly lenient for men (\fairCalMSc{} and \fairCalMXgb). The raw network over-predicts for both groups, while the recalibrated network shows the same pattern as the other models (\nnRecalCalF{} for women, \nnRecalCalM{} for men).
+
+The cost-optimal cut-offs imply different overall approval rates: \apprFiveSc{} for the scorecard, \apprFiveXgb{} for XGBoost, but \apprFiveRaw{} for the raw logit. At a matched approval rate of 50\% for every model, the approval gaps are \matchApprSc{} for the scorecard and \matchApprXgb{} for XGBoost, while the raw logit has the largest gap (\matchApprRaw) and the network the smallest (\matchApprNn). XGBoost therefore does not widen any of these gaps relative to the scorecard, at either operating point, and H4b is not supported. Which fairness criterion should take priority is a policy choice. Equalizing approval rates would require different thresholds by gender, which would itself be a form of differential treatment, while the observed gaps follow from base-rate differences and imperfect calibration within groups \citep{kleinberg2017}.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig35_fairness_gender}
+\caption[Group fairness by gender]{Group fairness by gender on the test sample at the cost-optimal cut-off (5:1 cost ratio).}\label{fig:fair}
+\end{figure}
+
+\section{Illustrative financial consequences (H3)}
+
+Table~\ref{tab:money} translates the PDs into the illustrative Basel quantities for the test portfolio (EAD of NT\$\eadTotal{} million under the base-case assumptions). Expected loss ranges from NT\$\elSc{}m (scorecard) to NT\$\elNn{}m (raw neural network); after recalibration the network's expected loss is NT\$\nnRecalEl{}m, in line with the other models. XGBoost changes expected loss by \elDiffXgbSc{} and IRB capital by \capDiffXgbSc{} relative to the scorecard. The capital effect comes from the shape of the QRRE capital function (Figure~\ref{fig:basel}): $K(\mathrm{PD})$ rises steeply at low PDs, peaks in the middle range and falls again for high PDs, where most of the loss is expected rather than unexpected. Because the function is concave over most of the observed PD range, spreading PDs away from the middle towards the tails, as a more discriminating model does, lowers total capital (Jensen's inequality).
+
+\begin{table}[!htbp]
+\centering\small
+\footnotesize
+\begin{threeparttable}
+\caption[Illustrative portfolio view]{Illustrative portfolio view of the test sample (NT\$ million; LGD 75\%, CCF 50\%). Not regulatory estimates.}\label{tab:money}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccccc}
+\toprule
+ & Exp.\ loss & IRB capital & RWA & RWA density & Cost/client ($c=5$) \\
+\midrule
+WoE scorecard & \elSc & \capSc & \rwaSc & \rwadSc & \costfiveSc \\
+Logit (raw, 22) & \elRaw & \capRaw & \rwaRaw & \rwadRaw & \costfiveRaw \\
+Logit L2 (32) & \elLtwo & \capLtwo & \rwaLtwo & \rwadLtwo & \costfiveLtwo \\
+XGBoost & \elXgb & \capXgb & \rwaXgb & \rwadXgb & \costfiveXgb \\
+Neural network & \elNn & \capNn & \rwaNn & \rwadNn & \costfiveNn \\
+Neural network, recalibrated & \nnRecalEl & \nnRecalCap & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}\footnotesize
+\item Realized loss at the same LGD: NT\$\realLoss{}m. Cost in units of a wrongly declined good client; accepting everyone costs \acceptAll.
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+All models that are well calibrated by client count fall short of the loss implied by the actual defaults (NT\$\realLoss{}m), by \elShortXgb{} (XGBoost) to \elShortSc{} (scorecard). The exposure-weighted diagnostic explains why. Their EAD-weighted mean PD (\eadWPdSc{} for the scorecard, \eadWPdXgb{} for XGBoost) is below the EAD-weighted default rate (\eadWDr), and the gap comes almost entirely from the largest-exposure quintile, where the scorecard under-predicts by \eadQfiveGapSc{} and XGBoost by \eadQfiveGapXgb. Clients with large exposures default somewhat more often than their PDs imply, and XGBoost's higher expected loss closes part of this gap. A model calibrated on client counts is not automatically calibrated on exposure, which matters for loss estimates.
+
+These model effects are small compared with the effect of the assumptions. Varying LGD between 45\% and 95\% and CCF between 0\% and 100\% moves the scorecard's expected loss between NT\$\elSensLow{}m and NT\$\elSensHigh{}m (Figure~\ref{fig:sens}).
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig26_basel_el_capital}
+\caption[QRRE capital function, expected loss and capital]{Basel QRRE capital function with the XGBoost grades (left); illustrative expected loss and IRB capital by model (right).}\label{fig:basel}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.66\textwidth]{fig27_el_sensitivity}
+\caption[Sensitivity of expected loss to LGD and CCF]{Sensitivity of illustrative expected loss (scorecard PDs) to the LGD and CCF assumptions.}\label{fig:sens}
+\end{figure}
+
+For decisions (Figure~\ref{fig:cost}), XGBoost has the lowest expected misclassification cost for \xgbCheapestRatios{} of the ten cost ratios (at $c=4$ the network is marginally cheaper), between \xgbCostRelMin{} and \xgbCostRelMax{} relative to the scorecard. At $c=5$ its cost is \costfiveXgb{} per client against \costfiveSc{} for the scorecard (\costDiffXgbSc), while declining a similar share of clients (\flagfiveXgb{} against \flagfiveSc). The cut-offs chosen on the validation sample (\thrfiveSc{} to \thrfiveRaw) lie close to the theoretical $1/(1+c)\approx0.17$ for calibrated PDs. All three differences (expected loss, capital and decision cost) are below the 5\% materiality threshold set in Chapter~\ref{ch:intro}, so H3 is not supported.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig28_cost_curves}
+\caption[Expected misclassification cost]{Expected misclassification cost on the test sample by cost ratio (left) and relative to the scorecard (right).}\label{fig:cost}
+\end{figure}
+
+The IFRS~9 illustration shows that the days-past-due presumptions separate risk well. Clients one or two months late in September (\stageTwoShare{} of the test sample) default at \stageTwoDr, against \stageOneDr{} in Stage~1 and \stageThreeDr{} in Stage~3 (Table~\ref{tab:ifrs9}).
+
+\section{Robustness}\label{sec:robust}
+
+Across the ten alternative partitions (Table~\ref{tab:robust}, Figure~\ref{fig:robust}), XGBoost beats the scorecard on \robwinsXgb{} of 10 (mean $\Delta$AUC \robdiffXgb, median \robmedXgb, range \robrangeXgb) and the network on \robwinsNn{} of 10 (mean \robdiffNn, range \robrangeNn), while neither logit ever does. The calibration conclusions are partly split-specific (Table~\ref{tab:robustcal}). XGBoost and the scorecard have mean slopes close to one (\robSlopeXgb{} and \robSlopeSc) and the lowest mean log loss is XGBoost's (\robLoglossXgb), whereas the network's CITL and slope vary far more than any other model's.
+
+Across partitions, \selTotal{} characteristics appear in at least one rebuilt scorecard. Five are selected every time: the September status, the delinquency count, the limit, the average payment relative to the limit and average utilization. The other eight rotate, and on average \selMainShare{} of the main scorecard's characteristics are re-selected. The balance trend, part of the main scorecard, is never re-selected (\selBillTrend{} of 10; Figure~\ref{fig:stability} in the appendix). The scorecard's \emph{performance} is stable, but its exact composition is not, a reminder that post-selection $p$-values overstate certainty. The population stability index between training and test scores is \psiSc{} for the scorecard and \psiXgb{} for XGBoost, as expected for a random split.
+
+\begin{table}[!htbp]
+\centering\small
+\caption[Robustness: discrimination]{Ten alternative random 50/20/30 partitions (overlapping, hence correlated): test AUC and gain over the scorecard.}\label{tab:robust}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lcccccc}
+\toprule
+ & Mean AUC & Std.\ dev. & Mean $\Delta$ & Median $\Delta$ & Range of $\Delta$ & Won \\
+\midrule
+WoE scorecard & \robaucSc & \robsdSc & -- & -- & -- & -- \\
+Logit (raw, 22) & \robaucRaw & \robsdRaw & \robdiffRaw & \robmedRaw & \robrangeRaw & \robwinsRaw/10 \\
+Logit L2 (32) & \robaucLtwo & \robsdLtwo & \robdiffLtwo & \robmedLtwo & \robrangeLtwo & \robwinsLtwo/10 \\
+XGBoost & \robaucXgb & \robsdXgb & \robdiffXgb & \robmedXgb & \robrangeXgb & \robwinsXgb/10 \\
+Neural network & \robaucNn & \robsdNn & \robdiffNn & \robmedNn & \robrangeNn & \robwinsNn/10 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\begin{table}[!htbp]
+\centering\small
+\caption[Robustness: calibration]{Ten alternative partitions: mean log loss, Brier score, calibration-in-the-large and calibration slope (standard deviation across partitions in parentheses).}\label{tab:robustcal}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lcccc}
+\toprule
+ & Log loss & Brier & CITL & Slope \\
+\midrule
+WoE scorecard & \robLoglossSc & \robBrierSc & \robCitlSc{} (\robCitlSdSc) & \robSlopeSc{} (\robSlopeSdSc) \\
+Logit (raw, 22) & \robLoglossRaw & \robBrierRaw & \robCitlRaw{} (\robCitlSdRaw) & \robSlopeRaw{} (\robSlopeSdRaw) \\
+Logit L2 (32) & \robLoglossLtwo & \robBrierLtwo & \robCitlLtwo{} (\robCitlSdLtwo) & \robSlopeLtwo{} (\robSlopeSdLtwo) \\
+XGBoost & \robLoglossXgb & \robBrierXgb & \robCitlXgb{} (\robCitlSdXgb) & \robSlopeXgb{} (\robSlopeSdXgb) \\
+Neural network & \robLoglossNn & \robBrierNn & \robCitlNn{} (\robCitlSdNn) & \robSlopeNn{} (\robSlopeSdNn) \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig29_robustness_splits}
+\caption[Robustness across partitions]{Test AUC on ten alternative partitions (left) and the paired gain over the scorecard (right).}\label{fig:robust}
+\end{figure}

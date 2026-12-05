@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Validate data and run unit tests
+        run: pytest -q
+      - name: Quick end-to-end run of the notebook (fewer tuning rounds)
+        env:
+          PD_QUICK: "1"
+        run: |
+          mkdir -p /tmp/ci && cp notebooks/pd_scorecard.ipynb /tmp/ci/
+          cd notebooks && jupyter nbconvert --to notebook --execute --output /tmp/ci/out.ipynb pd_scorecard.ipynb
+      - name: Check that expected outputs were produced
+        run: |
+          test -f reports/results.json
+          test -f paper/results_macros.tex
+          test "$(ls reports/figures/*.png | wc -l)" -ge 35

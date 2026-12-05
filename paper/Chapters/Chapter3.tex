@@ -1,0 +1,64 @@
+% !TEX root = ../main.tex
+\chapter{Data}\label{ch:data}
+
+\section{Source and preparation}
+
+The data set \emph{Default of Credit Card Clients} \citep{uci350}, created by the first author of \citet{yeh2009} and published by the UCI Machine Learning Repository under a CC~BY~4.0 license, contains $N=30{,}000$ credit card holders of a Taiwanese bank, their behavior from April to September 2005, and a binary target equal to one if the client defaulted on the payment due in October 2005. There are 6,636 defaults (22.12\%). The period coincides with the Taiwanese card debt crisis described by \citet{yeh2009}.
+
+\paragraph{Provenance.} The official UCI file could not be downloaded from the environment in which the project was built. The table was therefore rebuilt from an exact copy in the \texttt{imodels-data} GitHub repository, in which the three categorical variables are one-hot encoded and the row order is unchanged; the dummies were mapped back to the original codes. The rebuilt file reproduces all statistics published for the data (30,000 rows; 6,636 defaults; mean credit limit NT\$167,484.32; mean September bill NT\$51,223.33; all category counts). As a second check it was compared value by value with the copy distributed in the R package \emph{creditmodel}. The two agree on every value except 1,113 negative bill amounts, which that package altered, and 132 bill amounts it left blank. Since the rebuilt file matches the published means exactly, the discrepancies are in the R copy. The repository records the source URLs, the transformation code, the SHA-256 hash of the final file and a script that downloads the official file from UCI, so anyone with access can verify it directly.
+
+\paragraph{Variables and cleaning.} The 23 explanatory variables are the credit limit; gender, education, marital status and age; the repayment status in each of six months; six monthly bill amounts; and six monthly payments (index 1 = September, 6 = April). The client ID was removed because it carries no information. \texttt{PAY\_0} was renamed \texttt{PAY\_1}. Education codes 0, 5 and 6 (345 clients) and marital-status code 0 (54 clients), which the codebook does not document, were merged with the respective ``other'' categories. There are no missing values.
+
+\paragraph{The repayment-status variables.} \texttt{PAY\_1} to \texttt{PAY\_6} are not purely ordinal. Codes $1,\dots,9$ form an ordinal scale of months of delay, while $-2$, $-1$ and $0$ are three distinct non-delinquent account states: $-1$ is ``paid duly'', and the undocumented $-2$ and $0$ are commonly read as ``no consumption'' and ``revolving credit''. Their default rates are not monotonic (13\%, 17\% and 13\% in September; Figure~\ref{fig:pay}). The scorecard therefore bins every code separately, and the engineered delinquency counts treat all three non-delinquent codes as ``no delay''. This goes slightly beyond using the common reading only for labels. It is a modeling assumption, and it is the natural one, because none of the three codes indicates a payment delay.
+
+\section{Exploratory data analysis}
+
+Table~\ref{tab:desc} summarizes the inputs. Monetary amounts are strongly right-skewed and bills can be negative. This matters for logistic regressions and neural networks but not for binning or trees, which use only the ordering of values.
+
+\begin{table}[!htbp]
+\centering
+\caption[Descriptive statistics]{Descriptive statistics of selected inputs ($N=30{,}000$). Full table: \texttt{reports/tables/descriptive\_statistics.csv}.}\label{tab:desc}
+\setlength{\tabcolsep}{3pt}\footnotesize
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{llrrrrrr}
+\toprule
+Variable & Type & Mean & Std.\ dev. & Min & Median & Max & Skew \\
+\midrule
+\texttt{LIMIT\_BAL} & numeric (NT\$) & 167,484 & 129,748 & 10,000 & 140,000 & 1,000,000 & 0.99 \\
+\texttt{AGE} & numeric (years) & 35.5 & 9.2 & 21 & 34 & 79 & 0.73 \\
+\texttt{PAY\_1} & mixed status & $-0.02$ & 1.12 & $-2$ & 0 & 8 & 0.73 \\
+\texttt{BILL\_AMT1} & numeric (NT\$) & 51,223 & 73,636 & $-165{,}580$ & 22,382 & 964,511 & 2.66 \\
+\texttt{PAY\_AMT1} & numeric (NT\$) & 5,664 & 16,563 & 0 & 2,100 & 873,552 & 14.67 \\
+\texttt{EDUCATION} & nominal (4) & \multicolumn{6}{l}{graduate 35.3\%, university 46.8\%, high school 16.4\%, other 1.6\%} \\
+\texttt{MARRIAGE} & nominal (3) & \multicolumn{6}{l}{married 45.5\%, single 53.2\%, other 1.3\%} \\
+\texttt{SEX} & nominal (2) & \multicolumn{6}{l}{male 39.6\%, female 60.4\% (not used as a model input)} \\
+\texttt{DEFAULT} & binary target & \multicolumn{6}{l}{22.12\% (6,636 of 30,000)} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\paragraph{Repayment behavior.} The most recent repayment status is by far the strongest signal (Figure~\ref{fig:pay}). Clients who were current in September default at 13--17\%; one month of delay raises this to 34\%, and two months to 69\%. The \emph{trajectory} also matters (Figure~\ref{fig:util}, right). Clients are grouped by comparing the number of months with a delay (status of 1 or more) in July to September with the number in April to June: ``never late'' (no delay in either period), ``worsening'' (more delayed months in the recent period), ``improving'' (fewer) and ``persistently late'' (the same positive number). Never-late clients default at \trajNever, improving clients at \trajImpr, worsening clients at \trajWors{} and persistently late clients at \trajPers. Even among clients who were current in September, any earlier delay roughly doubles the default rate (\trajImprCur{} to \trajPersCur{} against \trajNever). Delinquency history therefore carries information beyond the latest status.
+
+\paragraph{Utilization.} Default rates are lowest at 0--20\% utilization (\utilLow) and rise to \utilOver{} for over-limit accounts (Figure~\ref{fig:util}, left). Cards with a zero or negative balance are also riskier than average (\utilNone). \utilNoneLate{} of them are nevertheless recorded as late in September, a known inconsistency in the data. Demographic differences are small, and the small ``other'' education group has a wide Wilson interval \citep{wilson1927} (Figure~\ref{fig:demo} in the appendix).
+
+\paragraph{Interactions.} Default rates by delinquency count and average utilization are shown in Figure~\ref{fig:inter}, with zero or negative average balances in a separate column. A likelihood-ratio test of an additive logit against one with a separate parameter per cell rejects additivity ($\chi^2_{\interDf}=\interChi$, $p=\interP$; the 22 zero-balance clients with two or more delays are left out because one of their cells has no defaults). Two departures stand out. Among clients without delays, zero-balance accounts default far more often than an additive model implies. And for clients with four to six delays, the highest-utilization cell is \emph{less} risky than an additive model implies. Utilization adds risk for clients with one to three delays but not for those with four to six. This is the kind of structure that an additive scorecard cannot capture and a tree ensemble can.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.49\textwidth]{fig03_default_by_pay_status}\hfill
+\includegraphics[width=0.49\textwidth]{fig04_status_month_heatmap}
+\caption[Default rate by repayment status]{Default rate in October 2005 by repayment status in September (left) and by status and month (right).}\label{fig:pay}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig30_utilization_trajectories}
+\caption[Utilization bands and repayment trajectories]{Default rate by utilization band with 95\% Wilson intervals (left) and by repayment trajectory (right).}\label{fig:util}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig31_interaction_heatmap}
+\caption[Delinquency by utilization interaction]{Observed default rate by delinquency count and average utilization (left), and the difference between the observed rate and the rate implied by an additive logit (right). Cells with fewer than 30 clients are not colored.}\label{fig:inter}
+\end{figure}

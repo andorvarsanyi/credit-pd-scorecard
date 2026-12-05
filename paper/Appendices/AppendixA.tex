@@ -1,0 +1,93 @@
+% !TEX root = ../main.tex
+\chapter{Additional Tables and Figures}\label{app:A}
+
+\begin{table}[!htbp]
+\centering\small
+\caption[Selected hyperparameters]{Hyperparameter search spaces and selected values.}\label{tab:hyper}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{p{2.7cm}p{5.6cm}p{4.8cm}}
+\toprule
+Model & Search space & Selected \\
+\midrule
+WoE scorecard & $\rho_{\max}\in\{0.6,0.7,0.8,0.9\}$, $B\in\{4,6,8\}$ & $\rho_{\max}=\scMaxCorr$, $B=\scMaxBins$; \scNvars{} characteristics \\
+Logit L2 (32) & $C\in\{10^{-3},\dots,10^{2}\}$ (10 values) & $C=\logitC$ \\
+XGBoost & depth 2--6; $\eta$ 0.01--0.1; min.\ child weight 1--100; subsample 0.6--1; colsample 0.5--1; $\lambda$ 0.1--50; $\gamma$ 0--2 (40 draws; trees by early stopping) & depth \xgbDepth, $\eta=\xgbEta$, min.\ child weight \xgbMcw, subsample \xgbSub, colsample \xgbCol, $\lambda=\xgbLambda$, $\gamma=\xgbGamma$, \xgbTrees{} trees \\
+Neural network & layers (16) to (128, 64); $\alpha$ $10^{-5}$--1; learning rate $10^{-4}$--$3\cdot10^{-3}$; batch 64--256 (40 draws) & \nnLayers, $\alpha=\nnAlpha$, learning rate \nnLr, batch \nnBatch \\
+Logit (raw, 22) & none (unpenalized) & -- \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+{\small
+\begin{longtable}{llrrrr}
+\caption[Scorecard points table]{Scorecard points table (training sample). Total score = sum of points; 600 points = odds 50:1, 20 points double the odds.}\label{tab:points}\\
+\toprule
+Characteristic & Attribute & Share & Default rate & WoE & Points \\
+\midrule
+\endfirsthead
+\toprule
+Characteristic & Attribute & Share & Default rate & WoE & Points \\
+\midrule
+\endhead
+\input{points_table.tex}\end{longtable}
+}
+
+\begin{table}[!htbp]
+\centering\small
+\caption[IFRS 9-inspired staging]{IFRS~9-inspired staging illustration on the test sample (days-past-due presumptions only).}\label{tab:ifrs9}
+\setlength{\tabcolsep}{4pt}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lrrrrr}
+\toprule
+Stage & Clients & Share & Default rate & PD scorecard & PD XGBoost \\
+\midrule
+Stage 1 (current) & \stageOneN & \stageOneShare & \stageOneDr & \stageOnePdSc & \stageOnePdXgb \\
+Stage 2 (1--2 months late) & \stageTwoN & \stageTwoShare & \stageTwoDr & \stageTwoPdSc & \stageTwoPdXgb \\
+Stage 3 ($\geq$3 months late) & \stageThreeN & \stageThreeShare & \stageThreeDr & \stageThreePdSc & \stageThreePdXgb \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig02_default_by_demographics}
+\caption[Default rates by demographic group]{Default rates by demographic group with 95\% Wilson intervals.}\label{fig:demo}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig11_score_distribution}
+\caption[Score distribution and score-to-PD mapping]{Score distributions on the test sample (left) and observed default rates in score ventiles against the PD implied by the scaling (right).}\label{fig:score}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig18_ssm_replication}
+\caption[Sorting Smoothing Method replication]{Replication of the Sorting Smoothing Method of \citet{yeh2009} for all five models (overlapping windows inflate $R^2$; see text).}\label{fig:ssm}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{fig19_shap_beeswarm}
+\caption[SHAP values of XGBoost]{SHAP values of the 15 most important XGBoost features (test sample).}\label{fig:shap}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.75\textwidth]{fig34_selection_stability}
+\caption[Scorecard selection stability]{Scorecard selection stability across ten alternative partitions; all characteristics of the main scorecard are shown, including those never re-selected.}\label{fig:stability}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig12_xgb_tuning}
+\caption[XGBoost tuning]{XGBoost random search and learning curve of the selected model.}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{fig23_model_agreement}
+\caption[Agreement between scorecard and XGBoost]{Agreement between the scorecard and XGBoost: client-level PDs and grade migration matrix.}
+\end{figure}
