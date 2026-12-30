@@ -4,6 +4,8 @@
 
 Andor Varsanyi · MSc Banking and Finance · ZHAW School of Management and Law
 
+🌐 [See all my projects on my portfolio website](https://andorvarsanyi.github.io)
+
 Python · scikit-learn · XGBoost · statsmodels · SHAP · credit risk · WoE/IV scorecard · calibration · fairness · Basel IRB · IFRS 9 · pytest/CI · LaTeX research paper
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue) ![scikit-learn](https://img.shields.io/badge/scikit--learn-ML-orange) ![XGBoost](https://img.shields.io/badge/XGBoost-boosting-green) ![Tests](https://img.shields.io/badge/tests-pytest-brightgreen) ![Paper](https://img.shields.io/badge/paper-PDF-red)
@@ -114,7 +116,7 @@ credit-pd-scorecard/
 ## Reproduce
 
 ```bash
-git clone https://github.com/<your-username>/credit-pd-scorecard.git
+git clone https://github.com/andorvarsanyi/credit-pd-scorecard.git
 cd credit-pd-scorecard
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
